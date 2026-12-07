@@ -1,0 +1,354 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2.05cm,headheight=14pt]{geometry}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
+\usepackage[colorlinks=true,linkcolor=NavyBlue,urlcolor=RoyalBlue]{hyperref}
+
+% Couleurs
+\definecolor{NavyBlue}{HTML}{1A365D}
+\definecolor{RoyalBlue}{HTML}{2563EB}
+\definecolor{SlateGray}{HTML}{475569}
+\definecolor{LightBg}{HTML}{F8FAFC}
+\definecolor{BorderGray}{HTML}{CBD5E1}
+\definecolor{AccentOrange}{HTML}{EA580C}
+\definecolor{AccentGreen}{HTML}{059669}
+
+% Mise en forme des titres
+\titleformat{\section}
+  {\Large\bfseries\color{NavyBlue}}
+  {\thesection.}{0.6em}{}[\vspace{2pt}\titlerule]
+\titleformat{\subsection}
+  {\large\bfseries\color{SlateGray}}
+  {\thesubsection}{0.6em}{}
+
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{2.5em}
+\setlist[itemize]{topsep=2pt,itemsep=2pt,leftmargin=1.4em}
+\setlist[enumerate]{topsep=2pt,itemsep=2pt,leftmargin=1.5em}
+
+% En-têtes et pieds de page
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{SlateGray}\textbf{FastApply.} --- Rapport d'Architecture Cloud Computing}
+\fancyhead[R]{\small\color{SlateGray}JUNIA ISEN --- Décembre 2026}
+\fancyfoot[C]{\small\color{SlateGray}Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% Blocs de code
+\lstset{
+  backgroundcolor=\color{LightBg},
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  frame=single,
+  rulecolor=\color{BorderGray},
+  xleftmargin=4pt,
+  xrightmargin=4pt,
+  aboveskip=6pt,
+  belowskip=6pt
+}
+
+\begin{document}
+
+% ==================== PAGE DE GARDE ====================
+\begin{titlepage}
+  \centering
+  \vspace*{1.5cm}
+  {\scshape\Large JUNIA ISEN --- Cycle Ingénieur Big Data \& IA \par}
+  \vspace{0.5cm}
+  {\large Module : \textbf{Cloud Computing} (Cours 1 à 7)\par}
+  \vspace{2.2cm}
+
+  \rule{\linewidth}{0.8pt}\\[0.6cm]
+  {\Huge\bfseries\color{NavyBlue} FastApply.\par}
+  \vspace{0.35cm}
+  {\Large\color{SlateGray} Conception, Déploiement IaC et Exploitation d'une Application Cloud-Native sur Microsoft Azure\par}
+  \vspace{0.4cm}
+  \rule{\linewidth}{0.8pt}\\[1.8cm]
+
+  \begin{tabular}{rl}
+    \textbf{Auteur :} & Micipssa DJAROUN (\texttt{micipssa.djaroun@student.junia.com}) \\[0.3em]
+    \textbf{Enseignant :} & Maximilien WALBECQ \\[0.3em]
+    \textbf{Cloud Provider :} & Microsoft Azure (\textit{Azure for Students} --- Région \texttt{francecentral}) \\[0.3em]
+    \textbf{Outils IaC \& CI/CD :} & Terraform, Docker, Azure Container Registry, GitHub Actions \\[0.3em]
+    \textbf{Dépôt Application :} & \url{https://github.com/Mici122/fastapply-app} \\[0.3em]
+    \textbf{Dépôt Infrastructure :} & \url{https://github.com/Mici122/fastapply-infra} \\[0.3em]
+    \textbf{URL Publique Azure :} & \url{https://web-fastapply-prod.azurewebsites.net}
+  \end{tabular}
+
+  \vfill
+  {\large Rapport de Rendu Final --- 7 décembre 2026\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ==================== 1. CONTEXTE ET OBJECTIFS ====================
+\section{Contexte et objectifs}
+
+\textbf{FastApply.} est une plateforme web Cloud-Native conçue pour automatiser et structurer la candidature à des offres de stage ou d'emploi. À partir du descriptif brut d'une offre copiée par l'utilisateur, l'application :
+\begin{enumerate}
+  \item Analyse l'offre et adapte le profil réel du candidat grâce à un modèle d'IA générative (\textbf{Google Gemini}, accompagné d'un moteur de repli lexical déterministe garantissant un fonctionnement continu même sans clé API externe).
+  \item Compile en temps réel deux documents \textbf{PDF A4} prêts à l'envoi (un CV d'une page et une lettre de motivation) via le moteur typographique \textbf{Typst}.
+  \item Produit un diagnostic d'adéquation (\textbf{score ATS}, mots-clés techniques couverts, points de vigilance pour l'entretien et message d'approche recruteur).
+  \item Archive chaque document généré dans un stockage objet Cloud et publie un événement asynchrone consommé par une fonction Serverless.
+\end{enumerate}
+
+\subsection{Exigences fonctionnelles et non fonctionnelles}
+\begin{itemize}
+  \item \textbf{Exigences fonctionnelles} : soumission d'offres, génération et téléchargement de PDF, suivi du pipeline de candidatures (statuts, notes) et consultation de la télémétrie Cloud.
+  \item \textbf{Exigences non fonctionnelles (5 piliers Well-Architected)} :
+  \begin{itemize}
+    \item \textit{Fiabilité \& Performance} : sonde de santé \texttt{/health}, conteneurs stateless et découplage asynchrone par file de messages.
+    \item \textit{Sécurité \& Gouvernance} : aucun secret en clair dans Git, isolation réseau 3-tiers, identité managée (\textit{Managed Identity}), coffre-fort \textit{Azure Key Vault}, permissions RBAC au moindre privilège et \textit{Policy as Code} imposant les tags obligatoires.
+    \item \textit{Optimisation des coûts (FinOps)} : dimensionnement adapté au crédit \textit{Azure for Students} (100~\$), cycle de vie automatique des blobs et budget mensuel alerté.
+  \end{itemize}
+\end{itemize}
+
+% ==================== 2. VUE D'ENSEMBLE DE L'ARCHITECTURE ====================
+\section{Vue d'ensemble de l'architecture}
+
+La solution combine le pattern \textbf{Three-Tier} (séparation stricte Web / Application / Données) avec un pattern \textbf{Event-Driven} pour le traitement asynchrone post-génération :
+
+\begin{center}
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.8cm and 1.1cm,
+  box/.style={draw=NavyBlue, rounded corners=3pt, fill=LightBg, thick, align=center, font=\footnotesize, minimum height=0.95cm, inner sep=5pt},
+  secbox/.style={draw=AccentOrange, rounded corners=3pt, fill=white, thick, align=center, font=\footnotesize, minimum height=0.85cm, inner sep=5pt},
+  arr/.style={-{Stealth[length=2.2mm]}, thick, color=NavyBlue},
+  darr/.style={-{Stealth[length=2.2mm]}, thick, dashed, color=AccentOrange}
+]
+  \node[box, fill=white] (user) {\textbf{Utilisateur}\\Navigateur HTTPS};
+  \node[box, right=0.9cm of user] (lb) {\textbf{Public Load Balancer}\\Health Probe \texttt{/health}};
+  \node[box, right=0.9cm of lb] (web) {\textbf{Web Tier (Front)}\\App Service \texttt{web-fastapply}};
+  \node[box, right=0.9cm of web] (api) {\textbf{App Tier (Back)}\\FastAPI + Typst (\texttt{api-fastapply})};
+
+  \node[box, below=1.0cm of api] (storage) {\textbf{Azure Storage Account}\\Blobs $\bullet$ Queues $\bullet$ Tables $\bullet$ Files};
+  \node[box, left=0.9cm of storage] (db) {\textbf{Data Tier (Relationnel)}\\PostgreSQL 16 / SQLite Fallback};
+  \node[box, left=0.9cm of db] (func) {\textbf{Serverless Worker}\\Azure Function (Queue Trigger)};
+
+  \node[secbox, above=0.9cm of web] (acr) {\textbf{Container Registry}\\Images Docker (\texttt{acrfastapplyprod})};
+  \node[secbox, above=0.9cm of api] (kv) {\textbf{Key Vault \& Monitor}\\Managed Identity + RBAC + 3 Alertes};
+
+  \draw[arr] (user) -- (lb);
+  \draw[arr] (lb) -- (web);
+  \draw[arr] (web) -- node[above,font=\scriptsize]{REST} (api);
+  \draw[arr] (api) -- (storage);
+  \draw[arr] (api) -- (db);
+  \draw[darr] (storage.south) -- ++(0,-0.35) -| node[below,pos=0.25,font=\scriptsize]{Queue Event (<64 Ko)} (func.south);
+  \draw[darr] (acr) -- (web);
+  \draw[darr] (acr) -- (api);
+  \draw[darr] (api) -- (kv);
+\end{tikzpicture}%
+}
+\end{center}
+
+\subsection{Options envisagées et compromis d'architecture}
+\begin{table}[h!]
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.9cm} X X}
+\toprule
+Décision d'architecture & Bénéfice obtenu & Compromis accepté \\
+\midrule
+Three-Tier + Event-Driven plutôt que microservices complets & Découplage clair entre interface, API et worker asynchrone sans sur-ingénierie opérationnelle & Base relationnelle unique partagée pour les métadonnées applicatives \\
+\addlinespace
+Services PaaS managés (App Service, Storage, Function) & Patching OS automatisé, déploiement conteneurisé rapide et haute productivité & Contrôle système réduit et dépendance aux quotas régionaux de l'offre étudiante \\
+\addlinespace
+Déploiement mono-région (\texttt{francecentral}) & Souveraineté des données en France, faible latence et coût maîtrisé & Absence de bascule automatique inter-régions en cas de panne majeure de région \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ==================== 3. CONCEPTION DU STOCKAGE ====================
+\section{Conception du stockage}
+
+Chaque typologie de donnée est orientée vers le service de stockage le plus pertinent :
+
+\begin{table}[h!]
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.6cm} p{3.8cm} X}
+\toprule
+Service de stockage & Usage dans FastApply. & Justification technique \\
+\midrule
+Azure Blob Storage (\texttt{candidatures-pdfs}) & Stockage objet privé des CV et lettres PDF générés & Optimisé pour les fichiers binaires non structurés ; niveau initial \texttt{Hot} pour téléchargement immédiat. \\
+\addlinespace
+Azure Queue Storage (\texttt{pdf-generation-events}) & Messages JSON (<~64~Ko) publiés après chaque compilation & Découple l'API synchrone et le worker Serverless tout en absorbant d'éventuels pics de charge. \\
+\addlinespace
+Azure Table Storage (\texttt{candidaturesaudit}) & Journal d'audit NoSQL (\texttt{PartitionKey} = Entreprise, \texttt{RowKey} = ID) & Requêtage clé-valeur rapide et très économique pour l'historique technique d'audit. \\
+\addlinespace
+Azure Files (\texttt{typst-templates-share}) & Partage réseau SMB/NFS (quota 5~Go) & Permet de mutualiser des modèles Typst entre plusieurs instances applicatives. \\
+\addlinespace
+PostgreSQL 16 Flexible Server (avec repli SQLite) & Candidatures structurées, profils, scores ATS et notes & Modèle relationnel ACID isolé dans le sous-réseau \texttt{Data} via Private DNS Zone (commutable via \texttt{enable\_postgres}). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Cycle de vie (Lifecycle Management) et Réplication}
+\begin{itemize}
+  \item \textbf{Politique de cycle de vie} (\texttt{azurerm\_storage\_management\_policy}) sur les blobs PDF : passage automatique de \textbf{Hot} $\rightarrow$ \textbf{Cool} après \textbf{30 jours} $\rightarrow$ \textbf{Cold} après \textbf{90 jours} $\rightarrow$ \textbf{Archive} après \textbf{180 jours} $\rightarrow$ \textbf{Delete} après \textbf{365 jours}. Ce mécanisme réduit drastiquement le coût de rétention des anciennes candidatures.
+  \item \textbf{Réplication} : configurée en \textbf{LRS} (\textit{Locally Redundant Storage}, 3 copies synchrones dans le datacenter \texttt{francecentral}), choix justifié par la compatibilité native avec le niveau \texttt{Archive} et l'optimisation budgétaire étudiante (paramétrable en \texttt{ZRS}/\texttt{GRS} via variable Terraform).
+\end{itemize}
+
+% ==================== 4. CONCEPTION DU CALCUL ====================
+\section{Conception du calcul (Compute)}
+
+\begin{enumerate}
+  \item \textbf{PaaS Conteneurisé (Azure App Service Linux)} : exécute les conteneurs Docker \texttt{web-fastapply-prod} et \texttt{api-fastapply-prod} tirés depuis \textbf{Azure Container Registry (\texttt{acrfastapplyprod})}.
+  \begin{itemize}
+    \item \textit{Stratégie de Scaling} : un profil \texttt{azurerm\_monitor\_autoscale\_setting} définit une mise à l'échelle horizontale entre \textbf{1 et 5 instances} (\textit{Scale-Out} si CPU moyen $> 75\,\%$ pendant 5~min ; \textit{Scale-In} si CPU $< 25\,\%$ pendant 10~min). Sur l'abonnement étudiant où le quota \texttt{P1v2} est à 0, le plan utilise le SKU gratuit \texttt{F1} et active automatiquement la règle d'autoscale dès le passage à un SKU Standard/Premium.
+  \end{itemize}
+  \item \textbf{Serverless Event-Driven (Azure Function App, plan Consumption \texttt{Y1})} : le second composant de calcul (\texttt{func-fastapply-prod}, Python~3.12) traite de manière asynchrone les événements déposés dans la file \texttt{pdf-generation-events}, avec mise à l'échelle automatique jusqu'à zéro (\textit{Scale-to-zero}) lorsqu'aucun PDF n'est généré.
+  \item \textbf{Comparaison avec les alternatives} : une architecture purement IaaS sur machines virtuelles (prévue en option via \texttt{enable\_vm} avec authentification par clé SSH) impose la gestion manuelle des correctifs OS et s'est heurtée aux restrictions \texttt{SkuNotAvailable} sur \texttt{FranceCentral}, tandis qu'un cluster Kubernetes (AKS) aurait constitué une sur-ingénierie coûteuse pour cette charge de travail.
+\end{enumerate}
+
+% ==================== 5. CONCEPTION DU RÉSEAU ====================
+\section{Conception du réseau}
+
+Le réseau virtuel \textbf{\texttt{vnet-fastapply-prod} (\texttt{10.0.0.0/16})} segmente l'architecture en trois sous-réseaux protégés par des \textbf{Network Security Groups (NSG)} appliquant le moindre privilège :
+
+\begin{table}[h!]
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{>{\ttfamily}p{2.9cm} >{\ttfamily}p{2.1cm} p{3.1cm} X}
+\toprule
+\normalfont\textbf{Sous-réseau} & \normalfont\textbf{CIDR} & \textbf{NSG associé} & \textbf{Règles de filtrage (Priorité \& Action)} \\
+\midrule
+snet-front-web & 10.0.3.0/24 & \texttt{nsg-front-web} & \textbf{100 Allow} TCP 80/443/8501 depuis \texttt{Internet} ; blocage implicite du reste. \\
+\addlinespace
+snet-back-app & 10.0.1.0/24 & \texttt{nsg-back-app} & \textbf{120 Allow} TCP 8000 depuis \texttt{10.0.3.0/24} (Front) ; \textbf{200 Deny} tout flux direct depuis \texttt{Internet}. \\
+\addlinespace
+snet-data-db & 10.0.2.0/24 & \texttt{nsg-data-db} & \textbf{130 Allow} TCP 5432 depuis \texttt{10.0.1.0/24} (Back) ; \textbf{210 Deny} depuis Front ; \textbf{220 Deny} depuis \texttt{Internet}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Point d'entrée public} : un \textbf{Azure Public Load Balancer} (\texttt{lb-fastapply}, IP publique statique \texttt{20.19.190.18}) associé à une sonde de santé HTTP et une zone DNS (\texttt{fastapply.junia-cloud.fr}, enregistrements \texttt{A} et \texttt{CNAME}).
+  \item \textbf{Sortie Internet maîtrisée} : une \textbf{Azure NAT Gateway} (\texttt{nat-fastapply-back}) et une table de routage (\texttt{rt-fastapply}) permettent au tier applicatif d'interroger l'API externe Gemini sans être exposé en entrée.
+\end{itemize}
+
+% ==================== 6. INGÉNIERIE CLOUD NATIVE ====================
+\section{Ingénierie Cloud Native}
+
+\begin{itemize}
+  \item \textbf{Séparation en deux dépôts Git et protection de \texttt{main}} :
+  \begin{itemize}
+    \item \texttt{fastapply-app} : code FastAPI/Typst, frontends, Azure Function, \texttt{Dockerfile} et tests \texttt{pytest}.
+    \item \texttt{fastapply-infra} : modules Terraform (\texttt{network}, \texttt{database}, \texttt{compute}, \texttt{security\_monitoring}) et dossier \texttt{docs/}.
+    \item Sur les deux dépôts, la branche \texttt{main} est protégée (\textit{Branch Protection Rule}) : toute modification passe par une branche dédiée et une \textbf{Pull Request} dont le merge est bloqué tant que les vérifications CI ne sont pas au vert (ex. PR~\#1 validée et fusionnée sur \texttt{fastapply-app}).
+  \end{itemize}
+  \item \textbf{Pipelines CI GitHub Actions} :
+  \begin{itemize}
+    \item \textit{CI Application} (\texttt{ci-app.yml}) : exécute \texttt{pytest -v} (vérification de \texttt{/health}, \texttt{/profile}, compilation PDF \texttt{/generate} et télémétrie Storage) puis valide le \texttt{docker build} des images.
+    \item \textit{CI Infrastructure} (\texttt{ci-infra.yml}) : vérifie le formatage (\texttt{terraform fmt -check -recursive}), initialise les modules (\texttt{terraform init -backend=false}) et valide la grammaire (\texttt{terraform validate}).
+  \end{itemize}
+  \item \textbf{Remote State Terraform} : configuré pour un stockage distant dans Azure Blob Storage (qui assure nativement le verrouillage d'état par \textit{Blob Lease} lors des exécutions concurrentes).
+  \item \textbf{Respect de la méthodologie Twelve-Factor App} : dépendances figées dans \texttt{requirements.txt} (\textit{II. Dependencies}), configuration externalisée par variables d'environnement (\textit{III. Config}), services de stockage attachés interchangeables (\textit{IV. Backing Services}), processus conteneurisés strictement sans état local (\textit{VI. Processes}) et arrêt/démarrage rapide (\textit{IX. Disposability}).
+\end{itemize}
+
+% ==================== 7. SÉCURITÉ, GOUVERNANCE ET SUPERVISION ====================
+\section{Sécurité, gouvernance et supervision}
+
+\subsection{Identités managées, RBAC et gestion des secrets}
+\begin{itemize}
+  \item \textbf{Managed Identity} : une identité managée (\texttt{id-fastapply-prod}) est attachée aux Web Apps et à la Function App afin d'éliminer les identifiants codés en dur.
+  \item \textbf{Azure Key Vault} : le coffre \texttt{kv-fastapply-prod} stocke le mot de passe de base de données (généré dynamiquement via \texttt{random\_password}), la chaîne de connexion Storage et la clé API.
+  \item \textbf{RBAC au moindre privilège} : l'identité de l'application reçoit uniquement les rôles strictement requis sur le périmètre des ressources (\texttt{Key Vault Secrets User}, \texttt{Storage Blob Data Contributor}, \texttt{Storage Queue Data Contributor}, \texttt{Storage Table Data Contributor}).
+\end{itemize}
+
+\subsection{Gouvernance, Tags obligatoires et Policy as Code}
+\begin{itemize}
+  \item \textbf{Tags obligatoires} : chaque ressource porte systématiquement les tags \texttt{owner = "micipssa-djaroun"}, \texttt{project = "fastapply"} et \texttt{environment = "prod"} via \texttt{local.common\_tags}.
+  \item \textbf{Policy Assignment} : la stratégie intégrée Azure \textit{``Require a tag on resources''} est assignée par Terraform (\texttt{require-owner-tag-prod}) en mode \texttt{enforce = true}, rejetant automatiquement tout déploiement dépourvu du tag \texttt{owner}.
+\end{itemize}
+
+\subsection{Supervision, SLI/SLO et règles d'alerte}
+L'observabilité s'appuie sur \textbf{Log Analytics Workspace} (\texttt{law-fastapply-prod}, rétention 30~jours), \textbf{Application Insights} (\texttt{appi-fastapply-prod}) et \textbf{Azure Monitor} :
+\begin{itemize}
+  \item \textbf{SLI / SLO} : taux de requêtes HTTP réussies (non-5xx) mesuré sur fenêtre glissante de 30~jours, avec un \textbf{SLO de 99,5\,\%} (soit un \textit{Error Budget} mensuel de 0,5\,\%).
+  \item \textbf{Alertes actionnables} reliées au groupe d'action e-mail \texttt{ag-fastapply-prod} :
+  \begin{enumerate}
+    \item \texttt{alert-fastapply-http5xx} (Sévérité~1) : plus de 5 erreurs HTTP~5xx en 5~minutes.
+    \item \texttt{alert-fastapply-latency} (Sévérité~2) : temps de réponse moyen $> 3$~secondes sur 5~minutes.
+    \item \texttt{alert-fastapply-cpu-high} (Sévérité~2) : utilisation CPU moyenne du plan $> 80\,\%$ sur 5~minutes.
+    \item \texttt{budget-fastapply-prod} (FinOps) : budget mensuel fixé à 25~\$ avec notification automatique dès 80\,\% de consommation réelle.
+  \end{enumerate}
+\end{itemize}
+
+% ==================== 8. ANALYSE DES COÛTS ====================
+\section{Analyse des coûts (FinOps)}
+
+\begin{table}[h!]
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{X r r}
+\toprule
+\textbf{Composant Azure (Région France Central)} & \textbf{Profil Démo Étudiant} & \textbf{Profil Production} \\
+\midrule
+App Service Plan (\texttt{F1} Free vs \texttt{P1v2} Auto-Scale) & 0,00~\$ & $\sim$73,00~\$ \\
+Azure Function Serverless (Plan Consumption \texttt{Y1}, < 1M exec.) & 0,00~\$ & $\sim$0,20~\$ \\
+Azure Container Registry (\texttt{Basic}) & $\sim$5,00~\$ & $\sim$5,00~\$ \\
+Azure Storage Account (\texttt{Standard\_LRS}, Blobs/Queues/Tables) & $\sim$0,50~\$ & $\sim$2,00~\$ \\
+Azure Database for PostgreSQL (\texttt{B\_Standard\_B1ms}, si activé) & 0,00~\$ (toggle off) & $\sim$12,50~\$ \\
+NAT Gateway + 2 Adresses IP Publiques Standard & $\sim$35,00~\$ & $\sim$35,00~\$ \\
+Key Vault + Log Analytics + Application Insights (< 5~Go) & $\sim$0,50~\$ & $\sim$3,00~\$ \\
+\midrule
+\textbf{Coût mensuel total estimé} & \textbf{$\sim$41,00~\$ / mois} & \textbf{$\sim$130,70~\$ / mois} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ==================== 9. LIMITES ET ENSEIGNEMENTS TIRÉS ====================
+\section{Limites et enseignements tirés}
+
+\begin{itemize}
+  \item \textbf{Restrictions de quotas Azure for Students} : plusieurs ressources ont renvoyé des erreurs de capacité ou de quota sur \texttt{FranceCentral} (quota \texttt{P1v2} égal à 0, erreurs \texttt{SkuNotAvailable} sur les VM \texttt{Standard\_B2s}/\texttt{B2ts\_v2} et sur PostgreSQL Flexible Server, dépréciation d'Azure CDN classique, incompatibilité de \texttt{tierToArchive} avec \texttt{ZRS}, et impossibilité de mélanger un plan Linux \texttt{F1} et un plan Serverless \texttt{Y1} dans le même Resource Group).
+  \item \textbf{Solutions mises en œuvre} : isolation de la Function App dans un Resource Group dédié (\texttt{rg-fastapply-serverless-prod}), passage du stockage en \texttt{LRS}, introduction de variables d'activation (\texttt{toggles.tf}) et bascule transparente vers SQLite lorsque PostgreSQL est désactivé.
+  \item \textbf{Enseignement sur la Gouvernance} : dès son activation, notre stratégie \textit{Policy as Code} (\texttt{require-owner-tag-prod}) a bloqué la création d'une liaison Private DNS qui ne portait pas encore le tag \texttt{owner}, démontrant concrètement l'efficacité d'une politique \texttt{Deny} contre le \textit{Cloud Sprawl}.
+  \item \textbf{Améliorations futures} : migration sur une souscription Pay-As-You-Go pour activer l'\textit{Auto-Scaling} multi-instances \texttt{P1v2}, l'intégration VNet complète des Web Apps et l'authentification par jeton Entra ID vers PostgreSQL.
+\end{itemize}
+
+% ==================== 10. ANNEXES ====================
+\section{Annexes}
+
+\subsection{Liens des livrables}
+\begin{itemize}
+  \item \textbf{Dépôt GitHub Application} : \url{https://github.com/Mici122/fastapply-app}
+  \item \textbf{Dépôt GitHub Infrastructure \& Rapport} : \url{https://github.com/Mici122/fastapply-infra}
+  \item \textbf{Application Web en ligne} : \url{https://web-fastapply-prod.azurewebsites.net}
+  \item \textbf{Sonde de santé API} : \url{https://api-fastapply-prod.azurewebsites.net/health}
+\end{itemize}
+
+\subsection{Procédure de déploiement depuis zéro et de destruction}
+\begin{lstlisting}
+# 1. Authentification Azure et initialisation (optionnel : creation du conteneur Remote State)
+az login
+cd infrastructure
+terraform init
+terraform plan
+terraform apply -auto-approve
+
+# 2. Construction et publication de l'image Docker applicative vers ACR
+az acr login --name acrfastapplyprod
+docker build -t acrfastapplyprod.azurecr.io/fastapply-backend:latest ../backend
+docker push acrfastapplyprod.azurecr.io/fastapply-backend:latest
+
+# 3. Destruction complete de l'infrastructure (preservation du credit FinOps)
+terraform destroy -auto-approve
+\end{lstlisting}
+
+\end{document}
