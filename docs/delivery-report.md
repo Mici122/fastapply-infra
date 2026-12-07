@@ -1,6 +1,6 @@
 # Rapport de Rendu — FastApply. (Cloud Computing)
 
-**Auteur :** Micipssa Djaroun — JUNIA ISEN  
+**Auteurs :** Micipssa Djaroun, Fodé Lamine DIAKHABY, Mike LOMBAMBA YENGE, Ayoub TAZI CHIBI — JUNIA ISEN  
 **Module :** Cloud Computing (Cours 1 à 7) — Enseignant : Maximilien Walbecq  
 **Date :** 7 décembre 2026  
 
